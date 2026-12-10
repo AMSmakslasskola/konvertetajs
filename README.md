@@ -1,0 +1,2 @@
+# konvertetajs
+AMS attēlu konvertētājs
