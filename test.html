@@ -1,0 +1,56 @@
+ <!DOCTYPE html>
+<html lang="lv">
+<head>
+<meta charset="UTF-8">
+<title>AMS krāsu konvertēšanas tests</title>
+</head>
+<body>
+
+<h1>CMYK → RGB tests</h1>
+
+<input type="file" id="file" accept=".jpg,.jpeg">
+<button id="convert">Konvertēt</button>
+
+<p id="status"></p>
+<canvas id="canvas" style="max-width:90%;height:auto"></canvas>
+
+<script>
+document.getElementById('convert').onclick = async () => {
+    const file = document.getElementById('file').files[0];
+    if (!file) return;
+
+    try {
+        const img = new Image();
+        const url = URL.createObjectURL(file);
+        img.src = url;
+        await img.decode();
+
+        const canvas = document.getElementById('canvas');
+        canvas.width = img.naturalWidth;
+        canvas.height = img.naturalHeight;
+
+        const ctx = canvas.getContext('2d', {
+            colorSpace: 'srgb'
+        });
+
+        ctx.drawImage(img, 0, 0);
+        URL.revokeObjectURL(url);
+
+        canvas.toBlob(blob => {
+            const link = document.createElement('a');
+            link.href = URL.createObjectURL(blob);
+            link.download = 'RGB_' + file.name;
+            link.click();
+            document.getElementById('status').textContent =
+                'Konvertēšana pabeigta!';
+        }, 'image/jpeg', 1);
+
+    } catch (error) {
+        document.getElementById('status').textContent =
+            'Kļūda: ' + error.message;
+    }
+};
+</script>
+
+</body>
+</html>
