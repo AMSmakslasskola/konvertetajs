@@ -3,11 +3,11 @@
 <html lang="lv">
 <head>
 <meta charset="UTF-8">
-<title>AMS – ICC konvertēšanas tests</title>
+<title>AMS – ICC konvertēšanas tests V2</title>
 </head>
 <body>
 
-<h1>CMYK → sRGB | ImageMagick tests</h1>
+<h1>CMYK → sRGB | ICC tests V2</h1>
 
 <input type="file" id="file" accept=".jpg,.jpeg">
 <button id="convert" disabled>Konvertēt</button>
@@ -16,64 +16,82 @@
 <img id="preview" style="max-width:90%">
 
 <script type="module">
+
 const status = document.getElementById('status');
 const button = document.getElementById('convert');
 
 try {
+
     const base =
-        'https://cdn.jsdelivr.net/npm/@imagemagick/magick-wasm@0.0.30/dist/';
+        'https://cdn.jsdelivr.net/npm/@imagemagick/magick-wasm@0.0.43/dist/';
 
     const {
         initializeImageMagick,
         ImageMagick,
         MagickFormat,
         ColorProfile,
-        ColorSpace,
         RenderingIntent
     } = await import(base + 'index.js');
 
-    const response = await fetch(base + 'magick.wasm');
-    if (!response.ok) {
-        throw new Error('Neizdevās ielādēt WASM');
+    async function loadBytes(url) {
+        const response = await fetch(url);
+        if (!response.ok) {
+            throw new Error('Neizdevās ielādēt: ' + url);
+        }
+        return new Uint8Array(await response.arrayBuffer());
     }
 
     await initializeImageMagick(
-        new Uint8Array(await response.arrayBuffer())
+        await loadBytes(base + 'x86/magick.wasm')
     );
+
+    const rgbBytes = await loadBytes(
+        'https://raw.githubusercontent.com/saucecontrol/Compact-ICC-Profiles/master/profiles/sRGB-v2-micro.icc'
+    );
+
+    const targetProfile = new ColorProfile(rgbBytes);
 
     status.textContent = 'Krāsu dzinējs gatavs!';
     button.disabled = false;
 
     button.onclick = async () => {
+
         const file = document.getElementById('file').files[0];
         if (!file) return;
 
         button.disabled = true;
-        status.textContent = 'Notiek konvertēšana...';
+        status.textContent = 'Notiek ICC konvertēšana...';
 
         try {
+
             const bytes = new Uint8Array(
                 await file.arrayBuffer()
             );
 
             ImageMagick.read(bytes, image => {
-                if (!image.profileNames.some(
-                    n => /^(icc|icm)$/i.test(n)
-                )) {
-                    throw new Error('Nav iegulta ICC profila');
+
+                const sourceProfile = image.getColorProfile();
+
+                if (!sourceProfile) {
+                    throw new Error('Attēlam nav ICC profila');
                 }
 
                 image.renderingIntent =
                     RenderingIntent.Relative;
+
                 image.blackPointCompensation = true;
 
-                image.transformColorSpace(ColorProfile.SRGB);
+                const success = image.transformColorSpace(
+                    sourceProfile,
+                    targetProfile
+                );
 
-                if (image.colorSpace !== ColorSpace.sRGB) {
-                    throw new Error('Nav iegūts sRGB attēls');
+                if (!success) {
+                    throw new Error('ICC transformēšana neizdevās');
                 }
 
                 image.quality = 100;
+
                 image.settings.setDefine(
                     MagickFormat.Jpeg,
                     'sampling-factor',
@@ -81,33 +99,40 @@ try {
                 );
 
                 image.write(MagickFormat.Jpeg, data => {
+
                     const blob = new Blob(
-                        [data.slice()],
+                        [new Uint8Array(data)],
                         {type:'image/jpeg'}
                     );
 
                     const url = URL.createObjectURL(blob);
+
                     document.getElementById('preview').src = url;
 
                     const link = document.createElement('a');
                     link.href = url;
-                    link.download = 'ICC_' + file.name;
+                    link.download = 'ICC_V2_' + file.name;
                     link.click();
 
                     status.textContent =
                         'Konvertēšana pabeigta! ' +
                         image.width + ' × ' + image.height;
+
                 });
+
             });
+
         } catch (error) {
             status.textContent = 'Kļūda: ' + error.message;
         } finally {
             button.disabled = false;
         }
     };
+
 } catch (error) {
     status.textContent = 'Dzinēja kļūda: ' + error.message;
 }
+
 </script>
 
 </body>
